@@ -79,6 +79,14 @@ window.initFolhaHoras = async function () {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  // Escapa texto para o inserir em HTML com segurança
+  function escapeHTML(txt) {
+    return String(txt)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
   // Devolve Map { "YYYY-MM-DD" => "Nome do feriado" }
   function getFeriadosPortugal(ano) {
     const pascoa = calcularPascoa(ano);
@@ -144,7 +152,11 @@ window.initFolhaHoras = async function () {
   }
 
   let feriadosDesmarcados = new Set(); // feriados nacionais que o utilizador NÃO quer
-  let feriadosConfirmados = new Set(); // resultado final usado na geração das folhas
+  // Resultado final usado na geração das folhas:
+  // { "YYYY-MM-DD" => texto a mostrar na folha }
+  //   - feriado nacional -> "Feriado"
+  //   - feriado extra    -> a descrição escrita pelo utilizador
+  let feriadosConfirmados = new Map();
 
   function guardarFeriadosExtra() {
     try {
@@ -206,7 +218,7 @@ window.initFolhaHoras = async function () {
           <span class="text-muted small">${diaSemana}</span>
         </span>
         <span class="flex-grow-1">
-          ${f.nome}
+          ${escapeHTML(f.nome)}
           ${f.custom ? '<span class="badge text-bg-info">extra</span>' : ""}
           ${fimSemana ? '<span class="text-muted small">(fim de semana)</span>' : ""}
         </span>
@@ -282,10 +294,11 @@ window.initFolhaHoras = async function () {
 
       document.getElementById("btnFeriadosConfirmar").onclick = () => {
         decidido = true;
-        feriadosConfirmados = new Set(
+        // Nacional -> "Feriado" | Extra -> descrição escrita pelo utilizador
+        feriadosConfirmados = new Map(
           listarFeriadosDoPeriodo()
             .filter(f => !feriadosDesmarcados.has(f.chave))
-            .map(f => f.chave)
+            .map(f => [f.chave, f.custom ? f.nome : "Feriado"])
         );
         modal.hide();
         resolve(true);
@@ -690,6 +703,8 @@ window.initFolhaHoras = async function () {
 
       const chaveDia = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
       const ehFeriado = feriadosConfirmados.has(chaveDia);
+      // "Feriado" para nacionais; descrição escrita pelo utilizador para extras
+      const textoFeriado = escapeHTML(feriadosConfirmados.get(chaveDia) || "Feriado");
 
       let classRow = "";
       let celulaHoras = "";
@@ -705,7 +720,7 @@ window.initFolhaHoras = async function () {
       } else if (ehFeriado) {
         classRow = "row-feriado";
         celulaHoras = `
-          <td colspan="4" class="col-feriado-label">Feriado</td>
+          <td colspan="4" class="col-feriado-label">${textoFeriado}</td>
         `;
       } else {
         celulaHoras = `
